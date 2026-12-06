@@ -1,0 +1,19 @@
+# ACL de r2 (chargée dans les deux états, ne touche pas au trafic mesuré h1 -> srv) :
+# le VLAN 10 utilisateurs ne doit pas atteindre le VLAN 99 de gestion ni les bouclages.
+table inet acl {
+  counter mgmt_drop {}
+  counter ospf_out {}
+  chain acl_forward { type filter hook forward priority 0; policy accept;
+    ip6 saddr 2001:db8:10:10::/64 ip6 daddr { 2001:db8:10:99::/64, 2001:db8:10::/64 } counter name mgmt_drop drop
+  }
+  chain acl_input { type filter hook input priority 0; policy accept;
+    iifname "eth1" ip6 daddr { 2001:db8:10:99::/64, 2001:db8:10::/64 } counter name mgmt_drop drop
+    # OSPFv3 accepté uniquement sur le VLAN de gestion
+    meta l4proto 89 iifname != "eth1.99" drop
+  }
+  chain acl_output { type filter hook output priority 0; policy accept;
+    # aucun paquet OSPFv3 ne sort vers les postes, même si ospf6d en émet un sur
+    # une interface passive (paquet observé une fois sur h1 avec FRR 8.4)
+    meta l4proto 89 oifname != "eth1.99" counter name ospf_out drop
+  }
+}

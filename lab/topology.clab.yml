@@ -1,0 +1,32 @@
+# Laboratoire « sécurité du premier saut IPv6 » – mini-projet 10
+# Déploiement : sudo containerlab deploy -t lab/topology.clab.yml   (ou : make up)
+name: ipv6-fhs
+mgmt:
+  network: fhs-mgmt
+  ipv4-subnet: 172.31.250.0/24
+  ipv6-subnet: fd00:fa::/64
+topology:
+  defaults:
+    kind: linux
+    image: ipv6-fhs/node:latest
+    binds:
+      - ../:/lab                 # le dépôt est monté dans chaque nœud
+  nodes:
+    sw1:  { exec: [ "bash /lab/lab/init/run.sh sw1" ] }
+    r1:   { exec: [ "bash /lab/lab/init/run.sh r1" ] }
+    r2:   { exec: [ "bash /lab/lab/init/run.sh r2" ] }
+    srv:  { exec: [ "bash /lab/lab/init/run.sh srv" ] }
+    dhcp: { exec: [ "bash /lab/lab/init/run.sh dhcp" ] }
+    h1:   { exec: [ "bash /lab/lab/init/run.sh h1" ] }
+    h2:   { exec: [ "bash /lab/lab/init/run.sh h2" ] }
+    atk:  { exec: [ "bash /lab/lab/init/run.sh atk" ] }
+    mon:  { exec: [ "bash /lab/lab/init/run.sh mon" ] }
+  links:
+    - endpoints: [ "r1:eth1",   "sw1:eth1" ]   # port fiable, trunk VLAN 10 (natif) + 99
+    - endpoints: [ "dhcp:eth1", "sw1:eth2" ]   # port fiable
+    - endpoints: [ "h1:eth1",   "sw1:eth3" ]   # port non fiable
+    - endpoints: [ "h2:eth1",   "sw1:eth4" ]   # port non fiable
+    - endpoints: [ "atk:eth1",  "sw1:eth5" ]   # port non fiable (attaquant)
+    - endpoints: [ "mon:eth1",  "sw1:eth6" ]   # miroir
+    - endpoints: [ "r1:eth2",   "srv:eth1" ]   # lien serveur 2001:db8:10:20::/64
+    - endpoints: [ "r2:eth1",   "sw1:eth7" ]   # port fiable, trunk VLAN 10 (natif) + 99 (second routeur)

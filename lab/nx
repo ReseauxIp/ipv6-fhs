@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# nx : exécuter une commande dans un nœud du laboratoire, quel que soit le mode.
+#   nx <noeud> <commande...>        exécution au premier plan
+#   nx -d <noeud> <commande...>     exécution détachée (démon)
+# Mode choisi par la variable FHS_BACKEND : "clab" (Containerlab, défaut si docker
+# voit les conteneurs) ou "netns" (espaces de noms Linux, sans Docker).
+set -e
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DETACH=0; [ "$1" = "-d" ] && { DETACH=1; shift; }
+N="$1"; shift
+BACKEND="${FHS_BACKEND:-$(cat "$ROOT/.backend" 2>/dev/null || echo clab)}"
+if [ "$BACKEND" = "clab" ]; then
+  C="clab-ipv6-fhs-$N"
+  if [ $DETACH = 1 ]; then exec docker exec -d -e FHS_ROOT=/lab -e NODE="$N" "$C" "$@"
+  else exec docker exec -i -e FHS_ROOT=/lab -e NODE="$N" "$C" "$@"; fi
+else
+  if [ $DETACH = 1 ]; then
+    mkdir -p /run/fhs/"$N"
+    setsid ip netns exec "fhs-$N" env FHS_ROOT="$ROOT" NODE="$N" "$@" >>/run/fhs/"$N"/daemons.log 2>&1 < /dev/null &
+  else exec ip netns exec "fhs-$N" env FHS_ROOT="$ROOT" NODE="$N" "$@"; fi
+fi
