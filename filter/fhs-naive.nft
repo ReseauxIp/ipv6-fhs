@@ -1,0 +1,7 @@
+# Filtre NAÏF (contre-exemple pour A6) : ne regarde que l'en-tête suivant
+# immédiat. Un RA placé derrière un en-tête d'extension n'est pas reconnu.
+table bridge fhs {
+  chain fhs_forward { type filter hook prerouting priority 0; policy accept;
+    iifname { "eth3", "eth4", "eth5" } ip6 nexthdr ipv6-icmp @th,0,8 134 counter drop
+  }
+}

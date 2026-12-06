@@ -1,0 +1,48 @@
+# Filtrage du premier saut IPv6 – sw1 (état B)
+# Plan de données : nftables famille bridge, crochet forward.
+# Ports fiables : eth1 (r1), eth2 (dhcp), eth7 (r2). Ports non fiables : eth3, eth4, eth5,
+# eth8 (port libre, utilisé par le test de mobilité).
+table bridge fhs {
+  set untrusted { type ifname; elements = { "eth3", "eth4", "eth5", "eth8" } }
+  # Liaisons (adresse IPv6 . MAC . port) apprises par bindingd.py
+  set bindings  { type ipv6_addr . ether_addr . ifname; }   # expiration gérée par bindingd.py
+
+  counter rag {}      # RA Guard
+  counter dhg {}      # DHCPv6 Guard
+  counter fragm {}    # fragments (RFC 6980)
+  counter ndrl {}     # limitation de débit ND
+  counter ndi_ns {}   # inspection ND : NS
+  counter ndi_na {}   # inspection ND : NA
+  counter ospf {}     # OSPFv3 depuis un port non fiable
+
+  chain fhs_forward {
+    type filter hook prerouting priority 0; policy accept;
+    iifname != @untrusted accept
+
+    # 1. RA Guard (RFC 6105) : aucun RA ni redirect depuis un port non fiable.
+    #    L'expression icmpv6 type est évaluée après la chaîne d'en-têtes
+    #    d'extension (vérifié par l'attaque A6).
+    icmpv6 type { nd-router-advert, nd-redirect } counter name rag log prefix "FHS RAG " drop
+
+    # 2. DHCPv6 Guard (RFC 7610) : aucun message serveur (port source 547)
+    udp sport 547 counter name dhg log prefix "FHS DHG " drop
+
+    # 3. RFC 6980 / RFC 7112 : aucun fragment IPv6 depuis un port non fiable
+    exthdr frag exists counter name fragm drop
+
+    # 4. Limitation de débit des messages ND, par port
+    icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } \
+      meter ndrate { iifname limit rate over 50/second burst 50 packets } counter name ndrl drop
+
+    # 5. Inspection ND (liaisons IP–MAC–port, à la FCFS SAVI RFC 6620)
+    #    NS : adresse source (sauf :: pour le DAD) ; NA : adresse cible
+    icmpv6 type nd-neighbor-solicit ip6 saddr != :: \
+      ip6 saddr . ether saddr . iifname != @bindings counter name ndi_ns log prefix "FHS NDI " drop
+    icmpv6 type nd-neighbor-advert \
+      icmpv6 taddr . ether saddr . iifname != @bindings counter name ndi_na log prefix "FHS NDI " drop
+
+    # 6. Protection du plan de routage : aucun paquet OSPFv3 (protocole 89) depuis
+    #    un poste. Ajouté avec FRR (S2) ; sans effet sur les attaques A1 à A6.
+    meta l4proto 89 counter name ospf drop
+  }
+}

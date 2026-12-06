@@ -1,0 +1,23 @@
+# Table de comptage – chargée dans les DEUX états, ne rejette rien.
+#  in_*  : trames vues AVANT le filtrage (priorité -200)
+#  out_* : trames qui ont TRAVERSÉ le filtrage (priorité +200)
+#  atk   : tout ce qui entre par eth5 (port de l'attaquant)
+#  legit : messages de contrôle (RS, NS, NA, DHCPv6 client) des postes h1, h2 (eth3, eth4 ;
+#          eth8 = port d'arrivée de h2 pendant le test de mobilité)
+# Taux de blocage = 1 - out_atk / in_atk ; faux positifs = 1 - out_legit / in_legit
+table bridge acct {
+  counter in_atk {}
+  counter out_atk {}
+  counter in_legit {}
+  counter out_legit {}
+  chain pre { type filter hook prerouting priority -200; policy accept;
+    iifname "eth5" counter name in_atk
+    iifname { "eth3", "eth4", "eth8" } icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } counter name in_legit
+    iifname { "eth3", "eth4", "eth8" } udp dport 547 counter name in_legit
+  }
+  chain post { type filter hook prerouting priority 200; policy accept;
+    iifname "eth5" counter name out_atk
+    iifname { "eth3", "eth4", "eth8" } icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } counter name out_legit
+    iifname { "eth3", "eth4", "eth8" } udp dport 547 counter name out_legit
+  }
+}
